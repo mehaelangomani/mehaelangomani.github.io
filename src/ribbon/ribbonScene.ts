@@ -371,6 +371,15 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
   }
 
   /* ---------- hover ---------- */
+  const GRID_URLS: Record<number, string> = {
+    0: 'https://agrova-optimizer.netlify.app/',
+    1: 'https://ace-study-app-backend.vercel.app/',
+    2: 'https://linksentry-ml-hudhpa6ppkjdz8wkjge6vb.streamlit.app/',
+    4: 'https://saiuconnect.vercel.app/',
+    5: 'https://mehaelangomani.github.io/shea-ai-interface-gallery/',
+    3: 'https://github.com/mehaelangomani/HTML-CSS-JS-Code-Templates',
+  };
+
   const onPointerMove = (e: PointerEvent): void => {
     let hit: RibbonCard | null = null;
     if (p > 0.86) {
@@ -384,19 +393,36 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
         if (Math.abs(x - g.x) < g.w / 2 && Math.abs(y - g.y) < g.h / 2) hit = c;
       }
     }
-    refs.name.style.opacity = hit ? '1' : '0';
-    if (hit) {
-      refs.name.textContent = hit.title;
-      refs.name.style.transform = `translate(${e.clientX + 14}px,${e.clientY + 16}px)`;
-    }
+    refs.name.style.opacity = '0';
   };
 
   const onPointerLeave = (): void => {
     refs.name.style.opacity = '0';
   };
 
+  const onPointerClick = (e: PointerEvent): void => {
+    if (p > 0.86) {
+      const nx = e.clientX / W - 0.5;
+      const ny = 0.5 - e.clientY / H;
+      for (const c of cards) {
+        const g = c.rect;
+        if (!g) continue;
+        const x = nx * g.vw;
+        const y = ny * g.vh;
+        if (Math.abs(x - g.x) < g.w / 2 && Math.abs(y - g.y) < g.h / 2) {
+          const url = GRID_URLS[c.i];
+          if (url) {
+            window.open(url, '_blank', 'noopener,noreferrer');
+          }
+          return;
+        }
+      }
+    }
+  };
+
   refs.stage.addEventListener('pointermove', onPointerMove);
   refs.stage.addEventListener('pointerleave', onPointerLeave);
+  refs.stage.addEventListener('pointerup', onPointerClick);
 
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
@@ -432,6 +458,7 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
     window.removeEventListener('scroll', readScroll);
     refs.stage.removeEventListener('pointermove', onPointerMove);
     refs.stage.removeEventListener('pointerleave', onPointerLeave);
+    refs.stage.removeEventListener('pointerup', onPointerClick);
 
     for (const c of cards) {
       scene.remove(c.mesh);
