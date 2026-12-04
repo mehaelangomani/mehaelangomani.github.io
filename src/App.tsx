@@ -161,7 +161,7 @@ export default function App() {
               <div className="section-label">MEHA <span>/</span> SELECTED WORK</div>
               <nav className="portfolio-actions" aria-label="Portfolio actions">
                 <button type="button" onClick={() => setMenuOpen(true)}>MENU <b className="menu-glyph"><i /><i /></b></button>
-                <button type="button" onClick={() => setResumeNotice(true)}>RESUME <span className="external-glyph">↗</span></button>
+                <a href="/Meha_E_Resume.pdf" target="_blank" rel="noopener noreferrer">RESUME <span className="external-glyph">↗</span></a>
               </nav>
             </header>
             <footer className="ribbon-bottom">
