@@ -27,28 +27,27 @@ interface RibbonCard {
   i: number;
   title: string;
   url: string;
-  v: HTMLVideoElement;
-  tex: THREE.VideoTexture;
+  tex: THREE.Texture | null;
   geo: THREE.PlaneGeometry;
   mat: THREE.ShaderMaterial;
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   rect: GridRect | null;
   failed: boolean;
-  onLoadedData: () => void;
+  onLoadedData: (t: THREE.Texture) => void;
   onError: () => void;
 }
 
-const R2 = 'https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/';
+
 
 export const WORK: ReadonlyArray<readonly [string, string]> = [
-  ['Video 1', '/videos/video1.mp4'],
-  ['Video 2', '/videos/video2.mp4'],
-  ['Video 3', '/videos/video3.mp4'],
-  ['Video 4', '/videos/video4.mp4'],
-  ['Video 5', '/videos/video5.mp4'],
-  ['Video 6', '/videos/video6.mp4'],
-  ['Video 7', '/videos/video7.mp4'],
-  ['Video 8', '/videos/video8.mp4'],
+  ['Image 1', '/images/image1.png'],
+  ['Image 2', '/images/image2.png'],
+  ['Image 3', '/images/image3.png'],
+  ['Image 4', '/images/image8.png'],
+  ['Image 5', '/images/image5.png'],
+  ['Image 6', '/images/image6.png'],
+  ['Image 7', '/images/image7.png'],
+  ['Image 8', '/images/image8.png'],
 ];
 
 const clamp = (x: number, a = 0, b = 1): number => Math.min(b, Math.max(a, x));
@@ -161,23 +160,9 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
   }
 
   /* ---------- cards ---------- */
+  const loader = new THREE.TextureLoader();
   const cards: RibbonCard[] = WORK.map(([title, src], i) => {
     const url = src;
-    const v = document.createElement('video');
-  v.crossOrigin = 'anonymous';
-  v.muted = true;
-  v.loop = true;
-  v.playsInline = true;
-  v.autoplay = true;
-  v.preload = 'auto';
-  v.setAttribute('playsinline', '');
-  v.src = url;
-
-    const tex = new THREE.VideoTexture(v);
-    tex.colorSpace = THREE.NoColorSpace;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
 
     const geo = new THREE.PlaneGeometry(1, 1, NX, NY);
     const mat = new THREE.ShaderMaterial({
@@ -186,7 +171,7 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
       transparent: true,
       side: THREE.DoubleSide,
       uniforms: {
-        map: { value: tex },
+        map: { value: null },
         cover: { value: new THREE.Vector2(1, 1) },
         aspect: { value: CARD_W / CARD_H },
         ready: { value: 0 },
@@ -197,39 +182,41 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
     mesh.frustumCulled = false;
     scene.add(mesh);
 
+    let tex: THREE.Texture | null = null;
     const card: RibbonCard = {
       i,
       title,
       url,
-      v,
-      tex,
+      tex: null,
       geo,
       mat,
       mesh,
       rect: null,
       failed: false,
-      onLoadedData: () => {
-        console.log('[ribbon] loaded', title, v.videoWidth, v.videoHeight);
-        if (v.videoWidth > 0 && v.videoHeight > 0) {
-          const va = v.videoWidth / v.videoHeight;
+      onLoadedData: (t: THREE.Texture) => {
+        tex = t;
+        t.colorSpace = THREE.NoColorSpace;
+        t.minFilter = THREE.LinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = false;
+        mat.uniforms.map.value = t;
+        console.log('[ribbon] loaded', title, t.image?.naturalWidth, t.image?.naturalHeight);
+        if (t.image?.naturalWidth > 0 && t.image?.naturalHeight > 0) {
+          const va = t.image.naturalWidth / t.image.naturalHeight;
           const ca = CARD_W / CARD_H;
           mat.uniforms.cover.value.set(va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
           mat.uniforms.ready.value = 1;
           card.failed = false;
-          v.play().catch((e) => console.warn('[ribbon] play failed', title, e));
         }
       },
       onError: () => {
         card.failed = true;
         mat.uniforms.ready.value = 0;
-        const code = v.error?.code ?? 'unknown';
-        const message = v.error?.message ?? 'Media load failed';
-        console.error(`[Vante] Video failed to load (${title}): ${url} (code ${code}: ${message})`);
+        console.error(`[Vante] Image failed to load (${title}): ${url}`);
       },
     };
 
-    v.addEventListener('loadeddata', card.onLoadedData);
-    v.addEventListener('error', card.onError);
+    loader.load(url, card.onLoadedData, undefined, card.onError);
     return card;
   });
 
@@ -447,15 +434,10 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
     refs.stage.removeEventListener('pointerleave', onPointerLeave);
 
     for (const c of cards) {
-      c.v.removeEventListener('loadeddata', c.onLoadedData);
-      c.v.removeEventListener('error', c.onError);
-      c.v.pause();
-      c.v.removeAttribute('src');
-      c.v.load();
       scene.remove(c.mesh);
       c.geo.dispose();
       c.mat.dispose();
-      c.tex.dispose();
+      c.tex?.dispose();
     }
 
     renderer.dispose();
