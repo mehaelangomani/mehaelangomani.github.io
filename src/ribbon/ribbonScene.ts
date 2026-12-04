@@ -35,6 +35,9 @@ interface RibbonCard {
   failed: boolean;
   onLoadedData: (t: THREE.Texture) => void;
   onError: () => void;
+  hoverScale: number;
+  hoverY: number;
+  hoverBright: number;
 }
 
 
@@ -72,7 +75,7 @@ const RIB_A = 0.14;
 const RIB_B = 0.63;
 
 const vs = `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const fs = `uniform sampler2D map;uniform vec2 cover;uniform float aspect,ready,radius;varying vec2 vUv;
+const fs = `uniform sampler2D map;uniform vec2 cover;uniform float aspect,ready,radius,hover;varying vec2 vUv;
 void main(){
   vec2 q=(abs(vUv-.5)-.5)*vec2(aspect,1.)+radius;
   float d=length(max(q,0.))+min(max(q.x,q.y),0.)-radius;
@@ -80,6 +83,7 @@ void main(){
   if(a<.01)discard;
   vec2 uv=vUv;if(!gl_FrontFacing)uv.x=1.-uv.x;
   vec3 c=mix(vec3(.075),texture2D(map,(uv-.5)*cover+.5).rgb,ready);
+  c=c*(1.0+hover*0.12);
   float edge=smoothstep(-.012-px,-.012,d);
   gl_FragColor=vec4(mix(c,vec3(1.),edge*.1),a);
 }`;
@@ -175,6 +179,7 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
         cover: { value: new THREE.Vector2(1, 1) },
         aspect: { value: CARD_W / CARD_H },
         ready: { value: 0 },
+        hover: { value: 0 },
         radius: { value: 0.018 },
       },
     });
@@ -193,6 +198,9 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
       mesh,
       rect: null,
       failed: false,
+      hoverScale: 1,
+      hoverY: 0,
+      hoverBright: 0,
       onLoadedData: (t: THREE.Texture) => {
         tex = t;
         t.colorSpace = THREE.NoColorSpace;
@@ -271,6 +279,8 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
   /* ---------- scroll ---------- */
   let target = 0;
   let p = 0;
+  let hoveredIndex = -1;
+  let focusedIndex = -1;
 
   const readScroll = (): void => {
     // Progress is local to this gallery section, not the whole document.
@@ -359,9 +369,19 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
          const st = mix(RIB_A, RIB_B, (end + c.i * STEP) / (pathLength + cards.length * STEP));
          const q = out(span(pp, st, st + 0.13));
          c.mesh.visible = q > 0.001;
-         if (c.mesh.visible) {
-           poseGrid(c, q);
-         }
+          if (c.mesh.visible) {
+            poseGrid(c, q);
+            const active = c.i === hoveredIndex || c.i === focusedIndex;
+            const targetScale = active ? 1.03 : 1;
+            const targetY = active ? -0.05 : 0;
+            const targetBright = active ? 1 : 0;
+            c.hoverScale += (targetScale - c.hoverScale) * 0.15;
+            c.hoverY += (targetY - c.hoverY) * 0.15;
+            c.hoverBright += (targetBright - c.hoverBright) * 0.15;
+            c.mat.uniforms.hover.value = c.hoverBright;
+            c.mesh.scale.set(c.hoverScale, c.hoverScale, 1);
+            c.mesh.position.y = c.hoverY;
+          }
       } else {
         c.mesh.visible = false;
         c.rect = null;
@@ -381,7 +401,7 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
   };
 
   const onPointerMove = (e: PointerEvent): void => {
-    let hit: RibbonCard | null = null;
+    hoveredIndex = -1;
     if (p > 0.86) {
       const nx = e.clientX / W - 0.5;
       const ny = 0.5 - e.clientY / H;
@@ -390,13 +410,18 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
         if (!g) continue;
         const x = nx * g.vw;
         const y = ny * g.vh;
-        if (Math.abs(x - g.x) < g.w / 2 && Math.abs(y - g.y) < g.h / 2) hit = c;
+        if (Math.abs(x - g.x) < g.w / 2 && Math.abs(y - g.y) < g.h / 2) {
+          hoveredIndex = c.i;
+          focusedIndex = c.i;
+          break;
+        }
       }
     }
     refs.name.style.opacity = '0';
   };
 
   const onPointerLeave = (): void => {
+    hoveredIndex = -1;
     refs.name.style.opacity = '0';
   };
 
@@ -423,6 +448,22 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
   refs.stage.addEventListener('pointermove', onPointerMove);
   refs.stage.addEventListener('pointerleave', onPointerLeave);
   refs.stage.addEventListener('pointerup', onPointerClick);
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (focusedIndex < 0) focusedIndex = 0;
+    let row = Math.floor(focusedIndex / 3);
+    let col = focusedIndex % 3;
+    if (e.key === 'ArrowLeft') col = Math.max(0, col - 1);
+    else if (e.key === 'ArrowRight') col = Math.min(2, col + 1);
+    else if (e.key === 'ArrowUp') row = Math.max(0, row - 1);
+    else if (e.key === 'ArrowDown') row = Math.min(1, row + 1);
+    else return;
+    e.preventDefault();
+    focusedIndex = row * 3 + col;
+    hoveredIndex = focusedIndex;
+  };
+
+  window.addEventListener('keydown', onKeyDown);
 
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
@@ -459,6 +500,7 @@ export function initVanteRibbonScene(refs: RibbonDomRefs): () => void {
     refs.stage.removeEventListener('pointermove', onPointerMove);
     refs.stage.removeEventListener('pointerleave', onPointerLeave);
     refs.stage.removeEventListener('pointerup', onPointerClick);
+    window.removeEventListener('keydown', onKeyDown);
 
     for (const c of cards) {
       scene.remove(c.mesh);
